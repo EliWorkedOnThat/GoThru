@@ -56,7 +56,6 @@ func signupHandler(db *pgxpool.Pool) gin.HandlerFunc {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "database error"})
 			return
 		}
-
 		c.JSON(http.StatusCreated, gin.H{"id": id})
 	}
 }
@@ -93,6 +92,16 @@ func loginHandler(db *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		//If authentication is successful, we create a secure cookie with the users ID and send it back to the client.
+		cookie := &http.Cookie{
+			Name:     "auth_token",
+			Value:    "sec2007_token" + id,
+			MaxAge:   3600 * 3, // 3 hour,
+			HttpOnly: true,
+			Secure:   true,
+			SameSite: http.SameSiteStrictMode,
+		}
+		c.SetCookieData(cookie)
 		c.JSON(http.StatusOK, gin.H{"message": "logged in", "id": id})
 	}
 }
