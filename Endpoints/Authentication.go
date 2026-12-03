@@ -3,9 +3,13 @@ package main
 //Imports
 import (
 	"errors"
+	"log"
 	"net/http"
+	"os"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -62,6 +66,13 @@ func signupHandler(db *pgxpool.Pool) gin.HandlerFunc {
 
 // Login Handler Function
 func loginHandler(db *pgxpool.Pool) gin.HandlerFunc {
+	//Read the signing secret once when the server starts. Stop right away if it is missing, so we never sign tokens with an empty key.
+	secret := []byte(os.Getenv("JWT_SECRET"))
+	if len(secret) < 32 {
+		log.Fatal("JWT_SECRET is missing or too short (needs at least 32 characters) in .env")
+	}
+	const tokenLifetime = 3 * time.Hour
+
 	return func(c *gin.Context) {
 		var req LoginRequest //Same Workflow here binding the login request and catching any errors.
 		if err := c.ShouldBindJSON(&req); err != nil {
@@ -92,11 +103,25 @@ func loginHandler(db *pgxpool.Pool) gin.HandlerFunc {
 			return
 		}
 
+		//Build a JWT: the user's ID plus issue and expiry times, signed with our secret. Changing any part breaks the signature.
+		now := time.Now()
+		claims := jwt.RegisteredClaims{
+			Subject:   id,
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(now.Add(tokenLifetime)),
+		}
+		token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(secret)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "could not create login token"})
+			return
+		}
+
 		//If authentication is successful, we create a secure cookie with the users ID and send it back to the client.
 		cookie := &http.Cookie{
 			Name:     "auth_token",
-			Value:    "sec2007_token" + id,
-			MaxAge:   3600 * 3, // 3 hour,
+			Value:    token,
+			Path:     "/",
+			MaxAge:   int(tokenLifetime.Seconds()), // 3 hour, same as the token's expiry
 			HttpOnly: true,
 			Secure:   true,
 			SameSite: http.SameSiteStrictMode,
