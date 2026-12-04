@@ -127,6 +127,8 @@ func loginHandler(db *pgxpool.Pool) gin.HandlerFunc {
 			SameSite: http.SameSiteStrictMode,
 		}
 		c.SetCookieData(cookie)
-		c.JSON(http.StatusOK, gin.H{"message": "logged in", "id": id})
+		//Redirect to menu page after logging in and getting a session token.
+		//Only one response can be sent, so no c.JSON before this. 303 tells the client to follow up with a GET, not repeat the POST.
+		c.Redirect(http.StatusSeeOther, "/menu")
 	}
 }
