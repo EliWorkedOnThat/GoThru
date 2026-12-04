@@ -30,8 +30,8 @@ func main() {
 	protected := r.Group("/", requireAuth())
 	protected.GET("/", infoHandler)
 	protected.GET("/menu", menuHandler)
-	protected.GET("/history", historyHandler)
-	protected.GET("/manage", manageHandler)
+	protected.GET("/history", historyHandler(db))
+	protected.POST("/manage", manageHandler(db))
 	protected.POST("/input", inputHandler(db))
 
 	r.Run() // listen and serve on 0.0.0.0:8080
@@ -45,8 +45,8 @@ func infoHandler(c *gin.Context) {
 			"/auth/signup -- Create an account",
 			"/auth/login -- Log in",
 			"/menu -- Pick where to go next",
-			"/history -- Look at recent activity",
-			"/manage -- Manage your data and accounts",
+			"/history -- Look at recent activity (?limit=N, ?site=name)",
+			"/manage -- Edit or delete a saved login by site",
 			"/input -- Save a login for another site or app",
 		},
 	})

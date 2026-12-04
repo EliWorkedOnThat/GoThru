@@ -1,2 +1,5 @@
 # Environment files (contain secrets)
 .env
+
+# Build output
+*.exe

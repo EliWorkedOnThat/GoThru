@@ -60,6 +60,7 @@ func signupHandler(db *pgxpool.Pool) gin.HandlerFunc {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "database error"})
 			return
 		}
+		logActivity(c.Request.Context(), db, id, actionAccountCreated, "", "")
 		c.JSON(http.StatusCreated, gin.H{"id": id})
 	}
 }
@@ -99,6 +100,8 @@ func loginHandler(db *pgxpool.Pool) gin.HandlerFunc {
 
 		//bcrypt hashes the given password the same way and compares it with the stored hash.
 		if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(req.Password)); err != nil {
+			//The email belongs to a real account, so record the failed try: the owner can spot someone guessing their password.
+			logActivity(c.Request.Context(), db, id, actionLoginFailed, "", "")
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid email or password"})
 			return
 		}
@@ -127,6 +130,7 @@ func loginHandler(db *pgxpool.Pool) gin.HandlerFunc {
 			SameSite: http.SameSiteStrictMode,
 		}
 		c.SetCookieData(cookie)
+		logActivity(c.Request.Context(), db, id, actionLogin, "", "")
 		//Redirect to menu page after logging in and getting a session token.
 		//Only one response can be sent, so no c.JSON before this. 303 tells the client to follow up with a GET, not repeat the POST.
 		c.Redirect(http.StatusSeeOther, "/menu")

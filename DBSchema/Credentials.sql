@@ -10,5 +10,6 @@ CREATE TABLE IF NOT EXISTS credentials (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
---Speeds up "show me all of this user's saved logins".
-CREATE INDEX IF NOT EXISTS credentials_account_id_idx ON credentials (account_id);
+--One saved login per site for each user, so the site name is enough to find, edit or delete it.
+--Also speeds up "show me all of this user's saved logins".
+CREATE UNIQUE INDEX IF NOT EXISTS credentials_account_site_idx ON credentials (account_id, site);

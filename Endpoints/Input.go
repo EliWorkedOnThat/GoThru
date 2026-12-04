@@ -2,10 +2,12 @@ package main
 
 //Imports
 import (
+	"errors"
 	"log"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -55,9 +57,16 @@ func inputHandler(db *pgxpool.Pool) gin.HandlerFunc {
 			accountID, req.Site, req.Username, req.Email, encrypted,
 		).Scan(&id)
 		if err != nil {
+			// 23505 = Postgres "unique_violation": this user already saved a login for this site.
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+				c.JSON(http.StatusConflict, gin.H{"error": "a login for this site is already saved, use /manage to edit it"})
+				return
+			}
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "database error"})
 			return
 		}
+		logActivity(c.Request.Context(), db, accountID, actionCredentialSaved, req.Site, "")
 		c.JSON(http.StatusCreated, gin.H{"message": "credential saved", "id": id})
 	}
 }
