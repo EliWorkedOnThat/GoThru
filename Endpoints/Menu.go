@@ -6,9 +6,12 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"sync"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/time/rate"
 )
 
 // Main function: connects to the database and registers every route.
@@ -20,6 +23,15 @@ func main() {
 	defer db.Close()
 
 	r := gin.Default()
+
+	//Nothing sits in front of this server, so don't trust X-Forwarded-For: c.ClientIP() then uses the real connection address
+	//and nobody can dodge the rate limiter by sending a fake IP in a header.
+	if err := r.SetTrustedProxies(nil); err != nil {
+		log.Fatal(err)
+	}
+
+	//Middleware only applies to routes registered after it, so this has to come before every route and group.
+	r.Use(RateLimiter())
 
 	//Public routes: the only pages a user can reach without being logged in.
 	auth := r.Group("/auth")
@@ -90,6 +102,56 @@ func requireAuth() gin.HandlerFunc {
 
 		//Token is valid: store the user's ID so the next handlers can read it with c.GetString("userID").
 		c.Set("userID", claims.Subject)
+		c.Next()
+	}
+}
+
+// Helper Function to add rate-limiting to prevent spam and abuse
+func RateLimiter() gin.HandlerFunc {
+	type client struct {
+		limiter  *rate.Limiter
+		lastSeen time.Time
+	}
+
+	var (
+		mu      sync.Mutex
+		clients = make(map[string]*client)
+	)
+
+	//Every minute, forget clients that haven't sent a request in 3 minutes, so the map doesn't grow forever.
+	//A forgotten client just starts again with a full burst, which it would have refilled by then anyway.
+	go func() {
+		for range time.Tick(time.Minute) {
+			mu.Lock()
+			for ip, cl := range clients {
+				if time.Since(cl.lastSeen) > 3*time.Minute {
+					delete(clients, ip)
+				}
+			}
+			mu.Unlock()
+		}
+	}()
+
+	return func(c *gin.Context) {
+		ip := c.ClientIP()
+
+		mu.Lock()
+		cl, exists := clients[ip]
+		if !exists {
+			// Allow 10 requests per second with a burst of 20
+			cl = &client{limiter: rate.NewLimiter(10, 20)}
+			clients[ip] = cl
+		}
+		cl.lastSeen = time.Now()
+		mu.Unlock()
+
+		if !cl.limiter.Allow() {
+			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
+				"error": "rate limit exceeded",
+			})
+			return
+		}
+
 		c.Next()
 	}
 }
