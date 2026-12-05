@@ -20,6 +20,7 @@ const (
 	actionCredentialSaved   = "credential_saved"
 	actionCredentialUpdated = "credential_updated"
 	actionCredentialDeleted = "credential_deleted"
+	actionCredentialViewed  = "credential_viewed"
 )
 
 // HistoryEntry is one row of activity sent back to the user. Empty site/details are left out to keep responses small.

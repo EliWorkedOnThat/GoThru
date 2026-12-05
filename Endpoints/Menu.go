@@ -33,6 +33,7 @@ func main() {
 	protected.GET("/history", historyHandler(db))
 	protected.POST("/manage", manageHandler(db))
 	protected.POST("/input", inputHandler(db))
+	protected.GET("/credentials", showCredentials(db))
 
 	r.Run() // listen and serve on 0.0.0.0:8080
 }
@@ -48,6 +49,7 @@ func infoHandler(c *gin.Context) {
 			"/history -- Look at recent activity (?limit=N, ?site=name)",
 			"/manage -- Edit or delete a saved login by site",
 			"/input -- Save a login for another site or app",
+			"/credentials -- Show your saved logins (?site=name)",
 		},
 	})
 }
@@ -56,7 +58,7 @@ func infoHandler(c *gin.Context) {
 func menuHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"userID":  c.GetString("userID"),
-		"options": []string{"/history", "/manage", "/input"},
+		"options": []string{"/history", "/manage", "/input", "/credentials"},
 	})
 }
 
