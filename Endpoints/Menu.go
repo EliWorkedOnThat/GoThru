@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/time/rate"
@@ -29,6 +30,16 @@ func main() {
 	if err := r.SetTrustedProxies(nil); err != nil {
 		log.Fatal(err)
 	}
+
+	//Setting Up CORS protection: only these frontends may read responses from browser JavaScript.
+	//Only allow what the routes below actually use: GET and POST, JSON bodies, and the login cookie (AllowCredentials).
+	r.Use(cors.New(cors.Config{
+		AllowOrigins:     []string{"http://localhost:3000", "http://127.0.0.1:5500"},
+		AllowMethods:     []string{"GET", "POST"},
+		AllowHeaders:     []string{"Origin", "Content-Type"},
+		AllowCredentials: true,
+		MaxAge:           12 * time.Hour,
+	}))
 
 	//Middleware only applies to routes registered after it, so this has to come before every route and group.
 	r.Use(RateLimiter())
