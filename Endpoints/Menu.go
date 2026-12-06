@@ -77,12 +77,12 @@ func main() {
 // Security Headers Middleware
 func SecurityHeaders() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.Header("X-Frame-Options", "DENY")
-		c.Header("X-Content-Type-Options", "nosniff")
-		c.Header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
-		c.Header("Content-Security-Policy", "default-src 'self'")
-		c.Header("Referrer-Policy", "strict-origin")
-		c.Header("Permissions-Policy", "geolocation=(), camera=(), microphone=()")
+		c.Header("X-Frame-Options", "DENY")                                          //Stops clickjacking: no other site can load our pages in a hidden frame.
+		c.Header("X-Content-Type-Options", "nosniff")                                //Stops MIME sniffing: browsers can't treat a JSON response as a script or HTML.
+		c.Header("Strict-Transport-Security", "max-age=31536000; includeSubDomains") //Stops HTTPS downgrades: browsers refuse plain HTTP to us for a year.
+		c.Header("Content-Security-Policy", "default-src 'self'")                    //Stops XSS: only scripts and resources from our own origin may load.
+		c.Header("Referrer-Policy", "strict-origin")                                 //Stops URL leaks: other sites only see our domain, never the full path or query.
+		c.Header("Permissions-Policy", "geolocation=(), camera=(), microphone=()")   //Stops pages from asking for location, camera or microphone access.
 		c.Next()
 	}
 }
