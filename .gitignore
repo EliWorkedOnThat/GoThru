@@ -3,3 +3,6 @@
 
 # Build output
 *.exe
+
+# TLS certificates and private keys (made locally with mkcert)
+*.pem

@@ -58,7 +58,11 @@ func main() {
 	protected.POST("/input", inputHandler(db))
 	protected.GET("/credentials", showCredentials(db))
 
-	r.Run() // listen and serve on 0.0.0.0:8080
+	//Serve over HTTPS on 0.0.0.0:8080. The certificate and key were made by mkcert (local development only),
+	//so start the server from the folder that holds them.
+	if err := r.RunTLS(":8080", "localhost+1.pem", "localhost+1-key.pem"); err != nil {
+		log.Fatal(err)
+	}
 }
 
 // Info Endpoint

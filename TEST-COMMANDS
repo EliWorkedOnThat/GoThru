@@ -1,24 +1,24 @@
 # Sign up
-curl -i localhost:8080/auth/signup -H "Content-Type: application/json" \
+curl -i https://localhost:8080/auth/signup -H "Content-Type: application/json" \
   -d '{"username":"alice","email":"alice@example.com","password":"password123"}'
 
 # Log in: -c saves the cookie, -b sends it, -L follows the 303 redirect to /menu
-curl -i -c ~/gothru-cookies.txt -b ~/gothru-cookies.txt -L localhost:8080/auth/login \
+curl -i -c ~/gothru-cookies.txt -b ~/gothru-cookies.txt -L https://localhost:8080/auth/login \
   -H "Content-Type: application/json" \
   -d '{"email":"alice@example.com","password":"password123"}'
 
 # Save a login
-curl -b ~/gothru-cookies.txt localhost:8080/input -H "Content-Type: application/json" \
+curl -b ~/gothru-cookies.txt https://localhost:8080/input -H "Content-Type: application/json" \
   -d '{"site":"github.com","username":"alice","password":"hunter2"}'
 
 # Read logins back (all of them, or one site)
-curl -i -b ~/gothru-cookies.txt localhost:8080/credentials
-curl -b ~/gothru-cookies.txt "localhost:8080/credentials?site=github.com"
+curl -i -b ~/gothru-cookies.txt https://localhost:8080/credentials
+curl -b ~/gothru-cookies.txt "https://localhost:8080/credentials?site=github.com"
 
 # Edit, then look at the history
-curl -b ~/gothru-cookies.txt localhost:8080/manage -H "Content-Type: application/json" \
+curl -b ~/gothru-cookies.txt https://localhost:8080/manage -H "Content-Type: application/json" \
   -d '{"action":"edit","site":"github.com","password":"newpass"}'
-curl -b ~/gothru-cookies.txt localhost:8080/history
+curl -b ~/gothru-cookies.txt https://localhost:8080/history
 
 # Without the cookie you should get a 401
-curl -i localhost:8080/credentials
+curl -i https://localhost:8080/credentials
