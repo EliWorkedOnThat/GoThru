@@ -33,6 +33,9 @@ func main() {
 		log.Fatal(err)
 	}
 
+	//First middleware, so every response gets these headers, even a 429 or a CORS preflight that stops early.
+	r.Use(SecurityHeaders())
+
 	//Setting Up CORS protection: only these frontends may read responses from browser JavaScript.
 	//Only allow what the routes below actually use: GET and POST, JSON bodies, and the login cookie (AllowCredentials).
 	r.Use(cors.New(cors.Config{
@@ -68,6 +71,19 @@ func main() {
 	//so start the server from the folder that holds them.
 	if err := r.RunTLS(":8080", "localhost+1.pem", "localhost+1-key.pem"); err != nil {
 		log.Fatal(err)
+	}
+}
+
+// Security Headers Middleware
+func SecurityHeaders() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Header("X-Frame-Options", "DENY")
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.Header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		c.Header("Content-Security-Policy", "default-src 'self'")
+		c.Header("Referrer-Policy", "strict-origin")
+		c.Header("Permissions-Policy", "geolocation=(), camera=(), microphone=()")
+		c.Next()
 	}
 }
 
