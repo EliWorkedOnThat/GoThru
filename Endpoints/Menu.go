@@ -4,8 +4,10 @@ package main
 import (
 	"context"
 	"log"
+	"math"
 	"net/http"
 	"os"
+	"strconv"
 	"sync"
 	"time"
 
@@ -42,7 +44,8 @@ func main() {
 	}))
 
 	//Middleware only applies to routes registered after it, so this has to come before every route and group.
-	r.Use(RateLimiter())
+	//Every IP gets 10 requests per second, with a burst of 20.
+	r.Use(RateLimiter(10, 20))
 
 	//Public routes: the only pages a user can reach without being logged in.
 	auth := r.Group("/auth")
@@ -57,6 +60,9 @@ func main() {
 	protected.POST("/manage", manageHandler(db))
 	protected.POST("/input", inputHandler(db))
 	protected.GET("/credentials", showCredentials(db))
+	//Health check gets a much harder limit on top of the global one: each IP gets one answer every 3 seconds.
+	protected.GET("/health", RateLimiter(rate.Every(3*time.Second), 1), pingHandler)
+	protected.POST("/logout", endSessionHandler)
 
 	//Serve over HTTPS on 0.0.0.0:8080. The certificate and key were made by mkcert (local development only),
 	//so start the server from the folder that holds them.
@@ -77,6 +83,8 @@ func infoHandler(c *gin.Context) {
 			"/manage -- Edit or delete a saved login by site",
 			"/input -- Save a login for another site or app",
 			"/credentials -- Show your saved logins (?site=name)",
+			"/health -- Ping to check health status",
+			"/logout -- End your session and log off",
 		},
 	})
 }
@@ -121,8 +129,13 @@ func requireAuth() gin.HandlerFunc {
 	}
 }
 
-// Helper Function to add rate-limiting to prevent spam and abuse
-func RateLimiter() gin.HandlerFunc {
+// Helper Function to add rate-limiting to prevent spam and abuse.
+// Each IP gets its own token bucket: perSecond tokens refill every second and up to burst can be saved up.
+// For slower limits use rate.Every, e.g. rate.Every(3*time.Second) means one request every 3 seconds.
+func RateLimiter(perSecond rate.Limit, burst int) gin.HandlerFunc {
+	//Seconds until the next token refills, sent in the Retry-After header so clients know how long to wait.
+	retryAfter := strconv.Itoa(max(1, int(math.Ceil(1/float64(perSecond)))))
+
 	type client struct {
 		limiter  *rate.Limiter
 		lastSeen time.Time
@@ -153,14 +166,14 @@ func RateLimiter() gin.HandlerFunc {
 		mu.Lock()
 		cl, exists := clients[ip]
 		if !exists {
-			// Allow 10 requests per second with a burst of 20
-			cl = &client{limiter: rate.NewLimiter(10, 20)}
+			cl = &client{limiter: rate.NewLimiter(perSecond, burst)}
 			clients[ip] = cl
 		}
 		cl.lastSeen = time.Now()
 		mu.Unlock()
 
 		if !cl.limiter.Allow() {
+			c.Header("Retry-After", retryAfter)
 			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
 				"error": "rate limit exceeded",
 			})
