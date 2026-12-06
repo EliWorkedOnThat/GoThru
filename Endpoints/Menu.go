@@ -50,13 +50,16 @@ func main() {
 	//Every IP gets 10 requests per second, with a burst of 20.
 	r.Use(RateLimiter(10, 20))
 
+	//One shared list of logged in sessions: login adds to it, requireAuth checks it, logout removes from it.
+	sessions := newSessionStore()
+
 	//Public routes: the only pages a user can reach without being logged in.
 	auth := r.Group("/auth")
 	auth.POST("/signup", signupHandler(db))
-	auth.POST("/login", loginHandler(db))
+	auth.POST("/login", loginHandler(db, sessions))
 
 	//Every route in this group runs requireAuth first, so only logged in users get through.
-	protected := r.Group("/", requireAuth())
+	protected := r.Group("/", requireAuth(sessions))
 	protected.GET("/", infoHandler)
 	protected.GET("/menu", menuHandler)
 	protected.GET("/history", historyHandler(db))
@@ -65,7 +68,7 @@ func main() {
 	protected.GET("/credentials", showCredentials(db))
 	//Health check gets a much harder limit on top of the global one: each IP gets one answer every 3 seconds.
 	protected.GET("/health", RateLimiter(rate.Every(3*time.Second), 1), pingHandler)
-	protected.POST("/logout", endSessionHandler)
+	protected.POST("/logout", endSessionHandler(sessions))
 
 	//Serve over HTTPS on 0.0.0.0:8080. The certificate and key were made by mkcert (local development only),
 	//so start the server from the folder that holds them.
@@ -114,7 +117,7 @@ func menuHandler(c *gin.Context) {
 }
 
 // Function to check authentication status of a user.
-func requireAuth() gin.HandlerFunc {
+func requireAuth(sessions *sessionStore) gin.HandlerFunc {
 	//Read the signing secret once when the server starts, same check as in loginHandler.
 	secret := []byte(os.Getenv("JWT_SECRET"))
 	if len(secret) < 32 {
@@ -139,8 +142,16 @@ func requireAuth() gin.HandlerFunc {
 			return
 		}
 
-		//Token is valid: store the user's ID so the next handlers can read it with c.GetString("userID").
+		//A good signature isn't enough: the session must still be live, so a token from a logged out session is refused.
+		if !sessions.valid(claims.ID, claims.Subject) {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid or expired session"})
+			return
+		}
+
+		//Token is valid: store the user's ID so the next handlers can read it with c.GetString("userID"),
+		//and the session ID so logout knows which session to end.
 		c.Set("userID", claims.Subject)
+		c.Set("sessionID", claims.ID)
 		c.Next()
 	}
 }

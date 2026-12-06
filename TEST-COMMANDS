@@ -27,3 +27,8 @@ curl -i https://localhost:8080/credentials
 # Restart the server to clear it, since the lockout is kept in memory.
 curl -i https://localhost:8080/auth/login -H "Content-Type: application/json" \
   -d '{"email":"alice@example.com","password":"wrongpass"}'
+
+# Logout is instant: save the token, log out, then reuse the old token. You should get 401 "invalid or expired session".
+TOKEN=$(grep auth_token ~/gothru-cookies.txt | awk '{print $7}')
+curl -b ~/gothru-cookies.txt -X POST https://localhost:8080/logout
+curl -i -b "auth_token=$TOKEN" https://localhost:8080/menu

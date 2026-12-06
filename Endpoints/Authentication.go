@@ -69,7 +69,7 @@ func signupHandler(db *pgxpool.Pool) gin.HandlerFunc {
 }
 
 // Login Handler Function
-func loginHandler(db *pgxpool.Pool) gin.HandlerFunc {
+func loginHandler(db *pgxpool.Pool, sessions *sessionStore) gin.HandlerFunc {
 	//Read the signing secret once when the server starts. Stop right away if it is missing, so we never sign tokens with an empty key.
 	secret := []byte(os.Getenv("JWT_SECRET"))
 	if len(secret) < 32 {
@@ -131,15 +131,21 @@ func loginHandler(db *pgxpool.Pool) gin.HandlerFunc {
 		}
 		lockout.succeeded(ip) //Correct password: wipe this IP's wrong tries.
 
-		//Build a JWT: the user's ID plus issue and expiry times, signed with our secret. Changing any part breaks the signature.
+		//Start a server-side session, so logout can end this token right away.
 		now := time.Now()
+		expires := now.Add(tokenLifetime)
+		sessionID := sessions.create(id, expires)
+
+		//Build a JWT: the user's ID, the session ID, plus issue and expiry times, signed with our secret. Changing any part breaks the signature.
 		claims := jwt.RegisteredClaims{
+			ID:        sessionID,
 			Subject:   id,
 			IssuedAt:  jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(tokenLifetime)),
+			ExpiresAt: jwt.NewNumericDate(expires),
 		}
 		token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(secret)
 		if err != nil {
+			sessions.revoke(sessionID) //No token was sent, so don't leave a session behind that nobody can use.
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "could not create login token"})
 			return
 		}
