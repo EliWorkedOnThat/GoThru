@@ -5,8 +5,10 @@ import (
 	"crypto/rand"
 	"errors"
 	"log"
+	"math"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -82,10 +84,22 @@ func loginHandler(db *pgxpool.Pool) gin.HandlerFunc {
 		log.Fatal(err)
 	}
 
+	//3 wrong passwords from one IP lock that IP out of login for 1 hour.
+	lockout := newLoginLockout(3, time.Hour)
+
 	return func(c *gin.Context) {
 		var req LoginRequest //Same Workflow here binding the login request and catching any errors.
 		if err := c.ShouldBindJSON(&req); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+
+		//Check the lockout before the database or bcrypt, so a locked IP learns nothing about the password.
+		//The answer doesn't depend on the email either, so it can't be used to find out which emails exist.
+		ip := c.ClientIP()
+		if wait, ok := lockout.allow(ip); !ok {
+			c.Header("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
+			c.JSON(http.StatusTooManyRequests, gin.H{"error": "too many failed login attempts, try again later"})
 			return
 		}
 
@@ -115,6 +129,7 @@ func loginHandler(db *pgxpool.Pool) gin.HandlerFunc {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid email or password"})
 			return
 		}
+		lockout.succeeded(ip) //Correct password: wipe this IP's wrong tries.
 
 		//Build a JWT: the user's ID plus issue and expiry times, signed with our secret. Changing any part breaks the signature.
 		now := time.Now()
