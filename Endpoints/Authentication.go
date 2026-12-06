@@ -2,6 +2,7 @@ package main
 
 //Imports
 import (
+	"crypto/rand"
 	"errors"
 	"log"
 	"net/http"
@@ -74,6 +75,13 @@ func loginHandler(db *pgxpool.Pool) gin.HandlerFunc {
 	}
 	const tokenLifetime = 3 * time.Hour
 
+	//Hash of a random password nobody knows, made once at startup with the same cost as real accounts.
+	//Used when an email isn't found, so that path runs bcrypt too and takes as long as a wrong password.
+	dummyHash, err := bcrypt.GenerateFromPassword([]byte(rand.Text()), bcrypt.DefaultCost)
+	if err != nil {
+		log.Fatal(err)
+	}
+
 	return func(c *gin.Context) {
 		var req LoginRequest //Same Workflow here binding the login request and catching any errors.
 		if err := c.ShouldBindJSON(&req); err != nil {
@@ -89,7 +97,9 @@ func loginHandler(db *pgxpool.Pool) gin.HandlerFunc {
 		).Scan(&id, &hash)
 
 		//No account with that email. Same message as a wrong password so nobody can find out which emails exist.
+		//Same timing too: compare against the dummy hash (always fails) so this answer isn't faster than a real check.
 		if errors.Is(err, pgx.ErrNoRows) {
+			_ = bcrypt.CompareHashAndPassword(dummyHash, []byte(req.Password))
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid email or password"})
 			return
 		}
